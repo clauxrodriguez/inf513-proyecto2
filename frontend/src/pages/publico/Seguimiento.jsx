@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Circle, Download, Search, ShieldCheck } from 'lucide-react';
 import { abrirArchivo } from '../../api/archivos';
@@ -6,6 +6,7 @@ import { mensajeError } from '../../api/despachoApi';
 import { consultarSeguimiento, descargarCertificadoPublico } from '../../api/publicoApi';
 import LayoutPublico from '../../components/publico/LayoutPublico';
 import Alerta from '../../components/ui/Alerta';
+import { useAuth } from '../../context/AuthContext';
 
 const COLOR_SLA = { ROJO: 'bg-red-500', AMARILLO: 'bg-amber-400', VERDE: 'bg-emerald-500' };
 
@@ -27,7 +28,7 @@ function AvanceSla({ tramite }) {
   );
 }
 
-function TarjetaTramite({ tramite }) {
+function TarjetaTramite({ tramite, interno = false }) {
   const [error, setError] = useState('');
   const descargar = async () => {
     setError((await abrirArchivo(() => descargarCertificadoPublico(tramite.codigo_verificacion))) || '');
@@ -52,7 +53,12 @@ function TarjetaTramite({ tramite }) {
       {Number(tramite.observaciones_pendientes) > 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          Tiene {tramite.observaciones_pendientes} observación(es) pendiente(s): {tramite.detalle_observaciones}. Ingrese al sistema para subsanarlas.
+          <span>
+            Tiene {tramite.observaciones_pendientes} observación(es) pendiente(s): {tramite.detalle_observaciones}.{' '}
+            {interno
+              ? <Link to="/mis-tramites" className="font-medium underline">Ir a Mis Trámites para subsanarlas.</Link>
+              : 'Ingrese al sistema para subsanarlas.'}
+          </span>
         </p>
       )}
 
@@ -84,30 +90,43 @@ function TarjetaTramite({ tramite }) {
   );
 }
 
-/** CU6 / RF-16 - Portal público de seguimiento con Registro Universitario y C.I. */
-export default function Seguimiento() {
-  const [registro, setRegistro] = useState('');
-  const [ci, setCi] = useState('');
+/** CU6 / RF-16 - Seguimiento con Registro Universitario y C.I. (público o dentro del panel de estudiante). */
+export default function Seguimiento({ interno = false }) {
+  const { user } = useAuth();
+  const [registro, setRegistro] = useState(() => (interno ? user?.registro || '' : ''));
+  const [ci, setCi] = useState(() => (interno ? user?.ci || '' : ''));
   const [tramites, setTramites] = useState(null);
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState('');
 
-  const consultar = async (event) => {
-    event.preventDefault();
+  const buscar = useCallback(async (reg, cedula) => {
     setError('');
     setBuscando(true);
     try {
-      setTramites((await consultarSeguimiento(registro.trim(), ci.trim())).data);
+      setTramites((await consultarSeguimiento(reg.trim(), cedula.trim())).data);
     } catch (err) {
       setTramites(null);
       setError(err.response?.status === 429 ? 'Demasiadas consultas. Espere un minuto e intente nuevamente.' : mensajeError(err, 'No se pudo realizar la consulta.'));
     } finally {
       setBuscando(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (interno && user?.registro && user?.ci) {
+      setRegistro(user.registro);
+      setCi(user.ci);
+      buscar(user.registro, user.ci);
+    }
+  }, [interno, user?.registro, user?.ci, buscar]);
+
+  const consultar = async (event) => {
+    event.preventDefault();
+    await buscar(registro, ci);
   };
 
-  return (
-    <LayoutPublico titulo="Seguimiento de trámites" subtitulo="Consulte el estado de sus trámites y descargue su certificado con su Registro Universitario y C.I.">
+  const contenido = (
+    <>
       <form onSubmit={consultar} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <label className="text-sm">
           <span className="mb-1 block font-medium text-slate-700">Registro Universitario</span>
@@ -122,7 +141,25 @@ export default function Seguimiento() {
         </button>
       </form>
       <Alerta mensaje={error} />
-      {tramites?.map((tramite) => <TarjetaTramite key={tramite.codigo} tramite={tramite} />)}
+      {tramites?.map((tramite) => <TarjetaTramite key={tramite.codigo} tramite={tramite} interno={interno} />)}
+    </>
+  );
+
+  if (interno) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-5">
+        <header>
+          <h1 className="text-xl font-bold text-slate-800">Seguir mi trámite</h1>
+          <p className="text-sm text-slate-500">Consulte el estado de sus trámites, el avance del SLA y descargue su certificado con su Registro Universitario y C.I.</p>
+        </header>
+        {contenido}
+      </div>
+    );
+  }
+
+  return (
+    <LayoutPublico titulo="Seguimiento de trámites" subtitulo="Consulte el estado de sus trámites y descargue su certificado con su Registro Universitario y C.I.">
+      {contenido}
     </LayoutPublico>
   );
 }

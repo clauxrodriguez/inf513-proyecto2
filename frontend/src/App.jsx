@@ -46,6 +46,17 @@ function Permitida({ ruta, children }) {
   );
 }
 
+function SoloEstudiante({ children }) {
+  const { user } = useAuth();
+  if (user?.rol === 'ESTUDIANTE') return children;
+  return (
+    <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-6">
+      <h1 className="text-lg font-bold text-amber-900">Acceso denegado</h1>
+      <p className="mt-1 text-sm text-amber-800">Esta sección está disponible únicamente para el rol de Estudiante.</p>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -71,6 +82,7 @@ export default function App() {
             <Route path="mis-tramites" element={<Permitida ruta="/mis-tramites"><ListaTramites /></Permitida>} />
             <Route path="mis-tramites/nuevo" element={<Permitida ruta="/mis-tramites/nuevo"><NuevoTramite /></Permitida>} />
             <Route path="mis-tramites/:tramiteId" element={<DetalleTramite />} />
+            <Route path="seguimiento-tramite" element={<SoloEstudiante><Seguimiento interno /></SoloEstudiante>} />
             <Route path="mis-metodos-pago" element={<Permitida ruta="/mis-metodos-pago"><MisMetodosPago /></Permitida>} />
             <Route path="mis-pagos" element={<Permitida ruta="/mis-pagos"><MisPagos /></Permitida>} />
             <Route path="recepcion/pagos" element={<Permitida ruta="/recepcion/pagos"><MisPagos /></Permitida>} />

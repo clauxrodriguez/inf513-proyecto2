@@ -69,7 +69,15 @@ export default function Layout() {
   const navigate = useNavigate();
   const [cambiandoRol, setCambiandoRol] = useState(false);
 
-  const opcionActual = buscarOpcion(menus, location.pathname);
+  const menusVisibles = user?.rol === 'ESTUDIANTE' && !buscarOpcion(menus, '/seguimiento-tramite')
+    ? [
+        ...menus.slice(0, 2),
+        { id: 'seguimiento-estudiante', titulo: 'Seguir mi trámite', ruta: '/seguimiento-tramite', icono: 'Search', hijos: [] },
+        ...menus.slice(2),
+      ]
+    : menus;
+
+  const opcionActual = buscarOpcion(menusVisibles, location.pathname);
   const rolActual = roles.find((r) => r.codigo === user?.rol);
 
   const handleLogout = async () => {
@@ -112,7 +120,7 @@ export default function Layout() {
         </div>
 
         <nav aria-label="Menú principal" className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
-          {menus.map((opcion) => (opcion.hijos?.length
+          {menusVisibles.map((opcion) => (opcion.hijos?.length
             ? <GrupoMenu key={opcion.id} opcion={opcion} rutaActual={location.pathname} />
             : <EnlaceMenu key={opcion.id} opcion={opcion} activo={opcion.ruta === location.pathname} />))}
         </nav>
