@@ -36,6 +36,11 @@ return [
         'url' => env('FIRMADOR_URL', 'http://127.0.0.1:8081/api'),
         'api_key' => env('FIRMADOR_API_KEY', 'clave-local-firmador-inf513'),
         'timeout' => (int) env('FIRMADOR_TIMEOUT', 120),
+        'auto_iniciar' => (bool) env('FIRMADOR_AUTO_INICIAR', true),
+        'java_bin' => env('FIRMADOR_JAVA_BIN', ''),
+        'jar_path' => env('FIRMADOR_JAR_PATH', ''),
+        'datos_dir' => env('FIRMADOR_DATOS_DIR', ''),
+        'espera_arranque' => (int) env('FIRMADOR_ESPERA_ARRANQUE', 20),
     ],
 
     /*

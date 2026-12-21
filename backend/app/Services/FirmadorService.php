@@ -124,6 +124,7 @@ class FirmadorService
 
     /**
      * Ejecuta la llamada y traduce los errores del microservicio a respuestas HTTP para el SPA.
+     * Si el firmador local está apagado y el auto-arranque está activo, lo inicia en segundo plano y reintenta.
      *
      * @param  callable(): Response  $llamada
      */
@@ -132,7 +133,15 @@ class FirmadorService
         try {
             $respuesta = $llamada();
         } catch (ConnectionException) {
-            throw ReglaNegocioException::servicioNoDisponible('El microservicio de firma digital no está disponible. Inícielo desde la carpeta firmador (mvnw spring-boot:run).');
+            if (! $this->intentarAutoIniciar()) {
+                throw ReglaNegocioException::servicioNoDisponible('El microservicio de firma digital no está disponible. Compile target/firmador.jar (mvnw package -DskipTests) o inícielo desde la carpeta firmador.');
+            }
+
+            try {
+                $respuesta = $llamada();
+            } catch (ConnectionException) {
+                throw ReglaNegocioException::servicioNoDisponible('El microservicio de firma digital no respondió tras el arranque automático. Revise backend/storage/logs/firmador.log.');
+            }
         }
 
         if ($respuesta->failed()) {
@@ -141,5 +150,193 @@ class FirmadorService
         }
 
         return $respuesta;
+    }
+
+    /**
+     * Levanta firmador.jar en segundo plano si FIRMADOR_URL apunta a localhost/127.0.0.1 y espera a /api/salud.
+     */
+    private function intentarAutoIniciar(): bool
+    {
+        if (! config('services.firmador.auto_iniciar', true)) {
+            return false;
+        }
+
+        $url = (string) config('services.firmador.url');
+        $host = parse_url($url, PHP_URL_HOST);
+        if (! in_array($host, ['127.0.0.1', 'localhost'], true)) {
+            return false;
+        }
+
+        $jar = $this->resolverJar();
+        if ($jar === null) {
+            return false;
+        }
+
+        $lockDir = storage_path('framework/cache');
+        if (! is_dir($lockDir)) {
+            @mkdir($lockDir, 0775, true);
+        }
+        $lock = @fopen($lockDir.DIRECTORY_SEPARATOR.'firmador_arranque.lock', 'c+');
+        if ($lock) {
+            @flock($lock, LOCK_EX);
+        }
+
+        try {
+            if ($this->estaActivo()) {
+                return true;
+            }
+
+            $puerto = (int) (parse_url($url, PHP_URL_PORT) ?: 8081);
+            $java = $this->resolverJava();
+            $datosDir = $this->resolverDirectorioDatos($jar);
+            $logPath = storage_path('logs'.DIRECTORY_SEPARATOR.'firmador.log');
+            $apiKey = (string) config('services.firmador.api_key');
+
+            $this->lanzarProceso($java, $jar, $puerto, $apiKey, $datosDir, $logPath);
+
+            $espera = max(5, (int) config('services.firmador.espera_arranque', 20));
+            $limite = microtime(true) + $espera;
+            while (microtime(true) < $limite) {
+                usleep(400_000);
+                if ($this->estaActivo()) {
+                    return true;
+                }
+            }
+
+            return false;
+        } finally {
+            if ($lock) {
+                @flock($lock, LOCK_UN);
+                @fclose($lock);
+            }
+        }
+    }
+
+    private function estaActivo(): bool
+    {
+        try {
+            return Http::baseUrl((string) config('services.firmador.url'))
+                ->connectTimeout(1)
+                ->timeout(2)
+                ->get('/salud')
+                ->successful();
+        } catch (ConnectionException) {
+            return false;
+        }
+    }
+
+    private function resolverJar(): ?string
+    {
+        $configurado = trim((string) config('services.firmador.jar_path'));
+        $candidatos = array_filter([
+            $configurado !== '' ? $configurado : null,
+            base_path('../firmador/target/firmador.jar'),
+            base_path('bin/firmador.jar'),
+        ]);
+
+        foreach ($candidatos as $ruta) {
+            if (is_file($ruta)) {
+                return realpath($ruta) ?: $ruta;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolverJava(): string
+    {
+        $configurado = trim((string) config('services.firmador.java_bin'));
+        if ($configurado !== '') {
+            return $configurado;
+        }
+
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $home = getenv('HOME') ?: ($_SERVER['HOME'] ?? '');
+            $raizUsuario = dirname(dirname(base_path()));
+            $candidatos = array_filter([
+                $raizUsuario.'/jdk17/bin/java',
+                $home !== '' ? rtrim($home, '/').'/jdk17/bin/java' : null,
+                '/usr/bin/java',
+            ]);
+            foreach ($candidatos as $bin) {
+                if (is_executable($bin)) {
+                    return $bin;
+                }
+            }
+        }
+
+        return 'java';
+    }
+
+    private function resolverDirectorioDatos(string $jar): string
+    {
+        $configurado = trim((string) config('services.firmador.datos_dir'));
+        if ($configurado !== '') {
+            if (! is_dir($configurado)) {
+                @mkdir($configurado, 0775, true);
+            }
+
+            return $configurado;
+        }
+
+        // Si existe la carpeta firmador/datos y es escribible (local o servidor con permisos), se reutilizan sus certificados
+        $datosEnFirmador = dirname(dirname($jar)).DIRECTORY_SEPARATOR.'datos';
+        if (is_dir($datosEnFirmador) && is_writable($datosEnFirmador)) {
+            return $datosEnFirmador;
+        }
+        if (! is_dir($datosEnFirmador) && is_writable(dirname($datosEnFirmador))) {
+            @mkdir($datosEnFirmador, 0775, true);
+            if (is_dir($datosEnFirmador) && is_writable($datosEnFirmador)) {
+                return $datosEnFirmador;
+            }
+        }
+
+        // Respaldo siempre escribible por Apache/PHP: backend/storage/app/firmador
+        $enStorage = storage_path('app'.DIRECTORY_SEPARATOR.'firmador');
+        if (! is_dir($enStorage)) {
+            @mkdir($enStorage, 0775, true);
+        }
+
+        return $enStorage;
+    }
+
+    private function lanzarProceso(string $java, string $jar, int $puerto, string $apiKey, string $datosDir, string $logPath): void
+    {
+        $logDir = dirname($logPath);
+        if (! is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            $javaArg = str_contains($java, ' ') ? "\"{$java}\"" : $java;
+            $comando = sprintf(
+                'cmd /c start "" /B %s -Xmx256m -DFIRMADOR_PUERTO=%d -DFIRMADOR_API_KEY=%s -DFIRMADOR_DATOS=%s -jar %s >> %s 2>&1 < NUL',
+                $javaArg,
+                $puerto,
+                escapeshellarg($apiKey),
+                escapeshellarg($datosDir),
+                escapeshellarg($jar),
+                escapeshellarg($logPath),
+            );
+            $proceso = @popen($comando, 'r');
+            if (is_resource($proceso)) {
+                pclose($proceso);
+            }
+
+            return;
+        }
+
+        $prefijo = is_executable('/usr/bin/setsid') ? '/usr/bin/setsid nohup' : 'nohup';
+        $comando = sprintf(
+            '%s %s -Xmx256m -DFIRMADOR_PUERTO=%d -DFIRMADOR_API_KEY=%s -DFIRMADOR_DATOS=%s -jar %s >> %s 2>&1 < /dev/null &',
+            $prefijo,
+            escapeshellarg($java),
+            $puerto,
+            escapeshellarg($apiKey),
+            escapeshellarg($datosDir),
+            escapeshellarg($jar),
+            escapeshellarg($logPath),
+        );
+        @exec($comando);
     }
 }
