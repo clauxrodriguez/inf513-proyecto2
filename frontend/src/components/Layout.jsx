@@ -69,12 +69,15 @@ export default function Layout() {
   const navigate = useNavigate();
   const [cambiandoRol, setCambiandoRol] = useState(false);
 
-  const menusVisibles = user?.rol === 'ESTUDIANTE' && !buscarOpcion(menus, '/seguimiento-tramite')
+  const extrasEstudiante = user?.rol === 'ESTUDIANTE'
     ? [
-        ...menus.slice(0, 2),
         { id: 'seguimiento-estudiante', titulo: 'Seguir mi trámite', ruta: '/seguimiento-tramite', icono: 'Search', hijos: [] },
-        ...menus.slice(2),
-      ]
+        { id: 'validar-certificado-estudiante', titulo: 'Validar certificado', ruta: '/validar-mi-certificado', icono: 'QrCode', hijos: [] },
+      ].filter((extra) => !buscarOpcion(menus, extra.ruta))
+    : [];
+
+  const menusVisibles = extrasEstudiante.length
+    ? [...menus.slice(0, 2), ...extrasEstudiante, ...menus.slice(2)]
     : menus;
 
   const opcionActual = buscarOpcion(menusVisibles, location.pathname);

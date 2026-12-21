@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck, Lock, Mail, QrCode } from 'lucide-react';
+import { ShieldCheck, Lock, Mail } from 'lucide-react';
 import ContadorVisitas from '../components/ContadorVisitas';
 import PanelAccesibilidad from '../components/PanelAccesibilidad';
 
@@ -93,14 +93,8 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="mt-6 border-t border-slate-200 pt-4 text-sm">
-          <Link to="/validar-certificado" className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-slate-700 hover:bg-slate-50">
-            <QrCode className="w-4 h-4" />Validar certificado
-          </Link>
-        </div>
-
-        <footer className="mt-4 flex justify-center text-xs">
-          <ContadorVisitas titulo="Iniciar sesión" />
+        <footer className="mt-6 border-t border-slate-200 pt-4 flex justify-center text-xs">
+          <ContadorVisitas titulo="Iniciar sesiÃ³n" />
         </footer>
       </div>
     </div>

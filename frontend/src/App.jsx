@@ -83,6 +83,7 @@ export default function App() {
             <Route path="mis-tramites/nuevo" element={<Permitida ruta="/mis-tramites/nuevo"><NuevoTramite /></Permitida>} />
             <Route path="mis-tramites/:tramiteId" element={<DetalleTramite />} />
             <Route path="seguimiento-tramite" element={<SoloEstudiante><Seguimiento interno /></SoloEstudiante>} />
+            <Route path="validar-mi-certificado" element={<SoloEstudiante><ValidarCertificado interno /></SoloEstudiante>} />
             <Route path="mis-metodos-pago" element={<Permitida ruta="/mis-metodos-pago"><MisMetodosPago /></Permitida>} />
             <Route path="mis-pagos" element={<Permitida ruta="/mis-pagos"><MisPagos /></Permitida>} />
             <Route path="recepcion/pagos" element={<Permitida ruta="/recepcion/pagos"><MisPagos /></Permitida>} />

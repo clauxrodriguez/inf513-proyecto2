@@ -80,7 +80,7 @@ function TarjetaTramite({ tramite, interno = false }) {
           <button type="button" onClick={descargar} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800">
             <Download className="h-4 w-4" />Descargar PDF/A
           </button>
-          <Link to={`/validar-certificado?codigo=${tramite.codigo_verificacion}`} className="inline-flex items-center gap-1 text-emerald-800 hover:underline">
+          <Link to={`${interno ? '/validar-mi-certificado' : '/validar-certificado'}?codigo=${tramite.codigo_verificacion}`} className="inline-flex items-center gap-1 text-emerald-800 hover:underline">
             <ShieldCheck className="h-4 w-4" />Validar autenticidad
           </Link>
         </div>

@@ -50,8 +50,8 @@ function Dictamen({ resultado }) {
   );
 }
 
-/** CU6 / RF-15 - Validador público de autenticidad (destino del QR del certificado). */
-export default function ValidarCertificado() {
+/** CU6 / RF-15 - Validador de autenticidad (público desde QR o dentro del panel de estudiante). */
+export default function ValidarCertificado({ interno = false }) {
   const [parametros] = useSearchParams();
   const [codigo, setCodigo] = useState(parametros.get('codigo') || '');
   const [resultado, setResultado] = useState(null);
@@ -94,8 +94,8 @@ export default function ValidarCertificado() {
     }
   };
 
-  return (
-    <LayoutPublico titulo="Validar certificado" subtitulo="Compruebe la autenticidad y vigencia de un certificado o constancia emitida por el Vicerrectorado UAGRM">
+  const contenido = (
+    <>
       <form onSubmit={(e) => { e.preventDefault(); consultar(codigo, null); }} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="text-sm">
           <span className="mb-1 block font-medium text-slate-700">Código de verificación (impreso junto al QR)</span>
@@ -133,6 +133,24 @@ export default function ValidarCertificado() {
           </>
         )}
       </section>
+    </>
+  );
+
+  if (interno) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-5">
+        <header>
+          <h1 className="text-xl font-bold text-slate-800">Validar certificado</h1>
+          <p className="text-sm text-slate-500">Compruebe la autenticidad y vigencia de un certificado o constancia emitida por el Vicerrectorado UAGRM.</p>
+        </header>
+        {contenido}
+      </div>
+    );
+  }
+
+  return (
+    <LayoutPublico titulo="Validar certificado" subtitulo="Compruebe la autenticidad y vigencia de un certificado o constancia emitida por el Vicerrectorado UAGRM">
+      {contenido}
     </LayoutPublico>
   );
 }
